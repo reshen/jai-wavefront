@@ -103,18 +103,18 @@ lane_split :: struct {
     num: s32;
 }
 
-for_expansion :: (split: lane_split, body: Code, flags: For_Flags) #expand {
+for_expansion :: (split: lane_split, body: Code, flags: For_Flags, iterators: Scope, body_scope: Scope) #expand {
     num := split.num;
     second_count := cast(s32) lane_count() - num;
 
-    `it: s32 = ---;
-    `it_index: s32 = ---;
+    it: s32 = ---;
+    it_index: s32 = ---;
     sub_lane_index: s32;
     if lane_index() < num {
-        `it = 0;
+        it = 0;
         sub_lane_index = cast(s32) lane_index();
     } else {
-        `it = 1;
+        it = 1;
         sub_lane_index = cast(s32) (lane_index() - num);
     }
 
@@ -136,10 +136,11 @@ for_expansion :: (split: lane_split, body: Code, flags: For_Flags) #expand {
     lane_sync_broadcast(*sub_wf_ptr, 0);
 
     old_wave_info := context.wave_info;
-    context.wave_info.wavefront = *(sub_wf_ptr.*)[`it];
+    context.wave_info.wavefront = *(sub_wf_ptr.*)[it];
     context.wave_info.lane_index = sub_lane_index;
 
-    #insert body;
+    #scope_bind(iterators)(it, it_index);
+    #insert,scope(body_scope) body;
 
     context.wave_info = old_wave_info;
     lane_sync();
@@ -152,9 +153,9 @@ for_expansion :: (split: lane_split, body: Code, flags: For_Flags) #expand {
 
 leader :: struct($sync: bool = true) { };
 
-for_expansion :: (info: leader, body: Code, flags: For_Flags) #expand {
-    `it: s32 = ---;
-    `it_index: s32 = ---;
+for_expansion :: (info: leader, body: Code, flags: For_Flags, iterators: Scope, body_scope: Scope) #expand {
+    it: s32 = ---;
+    it_index: s32 = ---;
 
     if lane_leader () {
         old_wavefront := context.wave_info.wavefront;
@@ -167,7 +168,8 @@ for_expansion :: (info: leader, body: Code, flags: For_Flags) #expand {
 
         context.wave_info.wavefront = *wavefront;
 
-        #insert body;
+        #scope_bind(iterators)(it, it_index);
+        #insert,scope(body_scope) body;
 
         context.wave_info.wavefront = old_wavefront;
     }
